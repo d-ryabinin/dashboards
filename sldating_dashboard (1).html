@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Analytics Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg:       #0a0a0f;
+  --surface:  #111118;
+  --surface2: #18181f;
+  --border:   rgba(255,255,255,0.06);
+  --border2:  rgba(255,255,255,0.12);
+  --text:     #f0f0f5;
+  --muted:    #6b6b7a;
+  --accent:   #e63946;
+  --accent2:  #457b9d;
+  --green:    #2dc653;
+  --amber:    #f4a261;
+  --mono:     'JetBrains Mono', monospace;
+  --display:  'Syne', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--display);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── GRID BACKGROUND ── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  background-size: 48px 48px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 32px 64px;
+}
+
+/* ── HEADER ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28px 0 24px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 32px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.header-left { display: flex; align-items: center; gap: 16px; }
+
+.yt-icon {
+  width: 44px; height: 44px;
+  background: var(--accent);
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.yt-icon svg { width: 22px; height: 22px; fill: #fff; }
+
+.ch-name {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.ch-handle {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--mono);
+  margin-top: 2px;
+}
+
+.header-right { display: flex; align-items: center; gap: 12px; }
+
+.upd-time {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.btn-refresh {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 16px;
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+}
+.btn-refresh:hover { border-color: var(--accent); background: rgba(230,57,70,0.08); }
+.btn-refresh svg { width: 15px; height: 15px; stroke: currentColor; fill: none; }
+.btn-refresh.loading svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── SECTION LABEL ── */
+.sec-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+/* ── KPI GRID ── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 32px;
+}
+
+.kpi {
+  background: var(--surface);
+  padding: 20px 24px;
+  position: relative;
+  overflow: hidden;
+  transition: background .2s;
+}
+.kpi:hover { background: var(--surface2); }
+.kpi::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .3s;
+}
+.kpi:hover::after { transform: scaleX(1); }
+
+.kpi-lbl {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.kpi-val {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.kpi-delta {
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.kpi-delta.up { color: var(--green); }
+.kpi-delta.dn { color: var(--accent); }
+
+/* ── CHART PANELS ── */
+.panels {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.panel-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.pill-row { display: flex; gap: 2px; }
+.pill {
+  padding: 5px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all .15s;
+}
+.pill:hover { color: var(--text); border-color: var(--border2); }
+.pill.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.sel {
+  padding: 6px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+  outline: none;
+}
+.sel:focus { border-color: var(--accent); }
+
+.clegend {
+  display: flex; gap: 16px; flex-wrap: wrap;
+  font-family: var(--mono); font-size: 11px; color: var(--muted);
+  margin-bottom: 12px;
+}
+.clegend span { display: flex; align-items: center; gap: 5px; }
+.ldot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+.chart-wrap { position: relative; width: 100%; }
+
+/* ── TWO COL ── */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+@media (max-width: 768px) { .two-col { grid-template-columns: 1fr; } }
+
+/* ── VIDEO TABLE ── */
+.vtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  table-layout: fixed;
+}
+.vtable thead th {
+  padding: 8px 10px;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.vtable thead th:hover { color: var(--text); }
+.vtable td {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  font-size: 13px;
+}
+.vtable tbody tr:last-child td { border-bottom: none; }
+.vtable tbody tr { transition: background .12s; }
+.vtable tbody tr:hover td { background: var(--surface2); }
+.vtitle {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 600; font-size: 13px;
+}
+.vtitle a { color: var(--text); text-decoration: none; }
+.vtitle a:hover { color: var(--accent); }
+.vdur {
+  font-family: var(--mono); font-size: 10px;
+  color: var(--muted); margin-top: 2px;
+}
+.num { text-align: right; font-family: var(--mono); font-size: 12px; }
+.minibar { height: 3px; border-radius: 2px; margin-top: 4px; background: var(--border2); }
+.mbfill  { height: 3px; border-radius: 2px; }
+
+/* ── STATE ── */
+.state {
+  padding: 40px 20px; text-align: center;
+  color: var(--muted); font-family: var(--mono); font-size: 12px;
+}
+.state-ico { font-size: 24px; margin-bottom: 8px; }
+.spin-slow { display: inline-block; animation: spin 1.2s linear infinite; }
+.err-txt { color: var(--accent); }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+/* ── RESPONSIVE KPI ── */
+@media (max-width: 900px) {
+  .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+  .app { padding: 0 16px 48px; }
+}
+@media (max-width: 560px) {
+  .kpi-grid { grid-template-columns: 1fr 1fr; }
+  .kpi-val { font-size: 20px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="header-left">
+      <div class="yt-icon">
+        <svg viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1C4.5 20.4 12 20.4 12 20.4s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1C24 15.9 24 12 24 12s0-3.9-.5-5.8zM9.6 15.6V8.4L15.8 12l-6.2 3.6z"/></svg>
+      </div>
+      <div>
+        <div class="ch-name" id="chName">Загрузка...</div>
+        <div class="ch-handle" id="chHandle">youtube analytics</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="upd-time" id="updTime"></span>
+      <button class="btn-refresh" id="refreshBtn" onclick="loadAll()">
+        <svg id="refreshIco" viewBox="0 0 24 24" stroke-width="2"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.5 9A9 9 0 0 0 5.2 5.2L1 10m22 4-4.2 4.8A9 9 0 0 1 3.5 15"/></svg>
+        Обновить
+      </button>
+    </div>
+  </header>
+
+  <!-- KPI -->
+  <div class="sec-label">Ключевые показатели за всё время</div>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-lbl">Подписчики</div><div class="kpi-val" id="kSubs">—</div><div class="kpi-delta" id="kSubsD"></div></div>
+    <div class="kpi"><div class="kpi-lbl">Просмотры</div><div class="kpi-val" id="kViews">—</div><div class="kpi-delta" id="kViewsD"></div></div>
+    <div class="kpi"><div class="kpi-lbl">Минут просмотра</div><div class="kpi-val" id="kMins">—</div><div class="kpi-delta" id="kMinsD"></div></div>
+    <div class="kpi"><div class="kpi-lbl">Лайки</div><div class="kpi-val" id="kLikes">—</div><div class="kpi-delta" id="kLikesD"></div></div>
+    <div class="kpi"><div class="kpi-lbl">Комментарии</div><div class="kpi-val" id="kComm">—</div><div class="kpi-delta" id="kCommD"></div></div>
+  </div>
+
+  <!-- TREND -->
+  <div class="panels">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Динамика канала</div>
+        <div class="controls">
+          <select class="sel" id="tMetric" onchange="drawTrend()">
+            <option value="1">Просмотры</option>
+            <option value="2">Минуты</option>
+            <option value="5">Новые подписчики</option>
+            <option value="8">Лайки</option>
+            <option value="9">Комментарии</option>
+          </select>
+          <div class="pill-row">
+            <button class="pill on" onclick="setPeriod(30,this)">30д</button>
+            <button class="pill" onclick="setPeriod(90,this)">90д</button>
+            <button class="pill" onclick="setPeriod(9999,this)">Всё</button>
+          </div>
+        </div>
+      </div>
+      <div id="trendState" class="state"><div class="spin-slow state-ico">◌</div>Загрузка из Google Sheets...</div>
+      <div id="trendWrap" style="display:none">
+        <div class="clegend" id="tLegend"></div>
+        <div class="chart-wrap" style="height:220px"><canvas id="tChart" role="img" aria-label="График динамики канала по дням"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUBS -->
+  <div class="panels">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Подписчики — прирост и отписки</div>
+        <div class="clegend" style="margin:0">
+          <span><span class="ldot" style="background:#2dc653"></span>Новые</span>
+          <span><span class="ldot" style="background:#e63946"></span>Отписки</span>
+        </div>
+      </div>
+      <div class="chart-wrap" style="height:160px"><canvas id="subChart" role="img" aria-label="График подписчиков"></canvas></div>
+    </div>
+  </div>
+
+  <!-- TOP + SCATTER -->
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Топ-10 видео</div>
+        <select class="sel" id="topMetric" onchange="drawTop()">
+          <option value="views">Просмотры</option>
+          <option value="minutes">Минуты</option>
+          <option value="retention">Удержание %</option>
+          <option value="likes">Лайки</option>
+        </select>
+      </div>
+      <div id="topState" class="state" style="display:none"></div>
+      <div class="chart-wrap" style="height:380px"><canvas id="topChart" role="img" aria-label="Топ-10 видео"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Удержание vs просмотры</div>
+        <div class="clegend" style="margin:0">
+          <span><span class="ldot" style="background:#457b9d;border-radius:50%"></span>Видео (размер = просм.)</span>
+        </div>
+      </div>
+      <div class="chart-wrap" style="height:414px"><canvas id="scatChart" role="img" aria-label="Пузырьковая диаграмма удержание vs просмотры"></canvas></div>
+    </div>
+  </div>
+
+  <!-- VIDEO TABLE -->
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-head">
+      <div class="panel-title">Сравнение видео</div>
+      <div class="controls">
+        <select class="sel" id="vSort" onchange="drawTable()">
+          <option value="views">По просмотрам</option>
+          <option value="retention">По удержанию</option>
+          <option value="likes">По лайкам</option>
+          <option value="comments">По комментариям</option>
+          <option value="likesper1k">Лайков / 1000 просм.</option>
+        </select>
+      </div>
+    </div>
+    <div id="vState" class="state"><div class="spin-slow state-ico">◌</div>Загрузка видео...</div>
+    <div id="vWrap" style="display:none;overflow-x:auto">
+      <table class="vtable">
+        <thead><tr>
+          <th style="width:34%">Видео</th>
+          <th style="width:9%" class="num">Дата</th>
+          <th style="width:13%" class="num" onclick="sortBy('views')">Просмотры ↕</th>
+          <th style="width:10%" class="num" onclick="sortBy('retention')">Удерж. % ↕</th>
+          <th style="width:9%" class="num" onclick="sortBy('likes')">Лайки ↕</th>
+          <th style="width:9%" class="num" onclick="sortBy('comments')">Комм. ↕</th>
+          <th style="width:8%" class="num" onclick="sortBy('minutes')">Минуты ↕</th>
+          <th style="width:8%" class="num" onclick="sortBy('likesper1k')">L/1K ↕</th>
+        </tr></thead>
+        <tbody id="vBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API_KEY  = 'AIzaSyAmE4qxD9Frv7QmTQThldUTuqnXKst4qDw';
+const SHEET_ID = '1imp80Hcf6X-VUmqrIiElti1WxU9vO6xmXbE88SrDzjY';
+const CH_ID    = 'UCVJ1BERRgHMrm2arSUoMOHw';
+
+let trendRows = [], videoRows = [], period = 30;
+let charts = {};
+
+const p   = n => parseFloat(String(n).replace(/\s/g, '').replace(',', '.')) || 0;
+
+// Нормализует дату из любого формата Sheets в YYYY-MM-DD
+// Поддерживает: '2026-05-31', '31.05.2026', '5/31/2026', serial number (46007)
+function normalizeDate(raw) {
+  if (!raw && raw !== 0) return '';
+  const s = String(raw).trim();
+  // Serial number (дни с 30.12.1899 — как хранит Google Sheets числовые даты)
+  if (/^\d{4,6}$/.test(s)) {
+    const serial = Number(s);
+    if (serial > 1000) {
+      const d = new Date((serial - 25569) * 86400 * 1000);
+      return d.toISOString().slice(0, 10);
+    }
+  }
+  // Уже ISO: 2026-05-31
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  // DD.MM.YYYY (русская локаль Sheets)
+  if (/^\d{2}\.\d{2}\.\d{4}/.test(s)) {
+    const [d, m, y] = s.split('.');
+    return `${y}-${m}-${d}`;
+  }
+  // M/D/YYYY или MM/DD/YYYY (английская локаль Sheets)
+  if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(s)) {
+    const [m, d, y] = s.split('/');
+    return `${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`;
+  }
+  return s;
+}
+
+const fmt = n => {
+  n = Number(n); if (isNaN(n)) return '—';
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return Math.round(n).toLocaleString('ru');
+};
+const fmtF = (n, d=1) => isNaN(Number(n)) ? '—' : Number(n).toFixed(d);
+
+async function sheetData(range) {
+  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(range)}?key=${API_KEY}`);
+  if (!r.ok) { const e = await r.json(); throw new Error(e.error?.message || 'Sheets error'); }
+  const d = await r.json(); return d.values || [];
+}
+async function chInfo() {
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${CH_ID}&key=${API_KEY}`);
+  return (await r.json()).items?.[0] || null;
+}
+function killChart(id) { if (charts[id]) { charts[id].destroy(); charts[id] = null; } }
+
+async function loadAll() {
+  const btn = document.getElementById('refreshBtn');
+  btn.classList.add('loading');
+  try { await Promise.all([loadChannel(), loadTrend(), loadVideos()]); } catch(e) { console.error(e); }
+  btn.classList.remove('loading');
+  document.getElementById('updTime').textContent = new Date().toLocaleTimeString('ru');
+}
+
+async function loadChannel() {
+  try {
+    const ch = await chInfo();
+    if (!ch) return;
+    document.getElementById('chName').textContent = ch.snippet.title;
+    document.getElementById('chHandle').textContent = ch.snippet.customUrl || `@${CH_ID}`;
+    const s = ch.statistics;
+    document.getElementById('kSubs').textContent  = fmt(s.subscriberCount);
+    document.getElementById('kViews').textContent = fmt(s.viewCount);
+  } catch(e) { console.warn(e); }
+
+  try {
+    const rows = await sheetData('📈 Динамика канала');
+    if (rows.length < 2) return;
+    const data = rows.slice(1);
+    document.getElementById('kMins').textContent  = fmt(data.reduce((s,r)=>s+p(r[2]),0));
+    document.getElementById('kLikes').textContent = fmt(data.reduce((s,r)=>s+p(r[8]),0));
+    document.getElementById('kComm').textContent  = fmt(data.reduce((s,r)=>s+p(r[9]),0));
+
+    const l7 = data.slice(-7), p7 = data.slice(-14,-7);
+    const vL = l7.reduce((s,r)=>s+p(r[1]),0), vP = p7.reduce((s,r)=>s+p(r[1]),0);
+    const vD = vP ? ((vL-vP)/vP*100).toFixed(1) : null;
+    const vEl = document.getElementById('kViewsD');
+    if (vD !== null) { vEl.textContent = (vD>=0?'▲ +':'▼ ')+vD+'% vs пред. 7 дн'; vEl.className = 'kpi-delta '+(vD>=0?'up':'dn'); }
+
+    const sNet = l7.reduce((s,r)=>s+p(r[5])-p(r[6]),0);
+    const sEl  = document.getElementById('kSubsD');
+    sEl.textContent = (sNet>=0?'+':'')+sNet+' за 7 дн'; sEl.className = 'kpi-delta '+(sNet>=0?'up':'dn');
+
+    const lL = l7.reduce((s,r)=>s+p(r[8]),0), lP = p7.reduce((s,r)=>s+p(r[8]),0);
+    const lD = lP ? ((lL-lP)/lP*100).toFixed(1) : null;
+    const lEl = document.getElementById('kLikesD');
+    if (lD !== null) { lEl.textContent = (lD>=0?'▲ +':'▼ ')+lD+'% vs пред. 7 дн'; lEl.className = 'kpi-delta '+(lD>=0?'up':'dn'); }
+
+    const mL = l7.reduce((s,r)=>s+p(r[2]),0), mP = p7.reduce((s,r)=>s+p(r[2]),0);
+    const mD = mP ? ((mL-mP)/mP*100).toFixed(1) : null;
+    const mEl = document.getElementById('kMinsD');
+    if (mD !== null) { mEl.textContent = (mD>=0?'▲ +':'▼ ')+mD+'% vs пред. 7 дн'; mEl.className = 'kpi-delta '+(mD>=0?'up':'dn'); }
+    else { mEl.textContent = 'нет данных за 14 дн'; }
+
+    const cL = l7.reduce((s,r)=>s+p(r[9]),0), cP = p7.reduce((s,r)=>s+p(r[9]),0);
+    const cD = cP ? ((cL-cP)/cP*100).toFixed(1) : null;
+    const cEl = document.getElementById('kCommD');
+    if (cD !== null) { cEl.textContent = (cD>=0?'▲ +':'▼ ')+cD+'% vs пред. 7 дн'; cEl.className = 'kpi-delta '+(cD>=0?'up':'dn'); }
+    else { cEl.textContent = 'нет данных за 14 дн'; }
+  } catch(e) { console.warn(e); }
+}
+
+async function loadTrend() {
+  const st = document.getElementById('trendState'), wr = document.getElementById('trendWrap');
+  st.style.display=''; wr.style.display='none';
+  try {
+    const rows = await sheetData('📈 Динамика канала');
+    if (!rows || rows.length < 2) { st.innerHTML='<div class="err-txt">Лист «📈 Динамика канала» пуст. Запустите runAll() в Apps Script.</div>'; return; }
+    trendRows = rows.slice(1).map(r => ({
+      date:normalizeDate(r[0]), views:p(r[1]), mins:p(r[2]), avgDur:p(r[3]),
+      retention:p(r[4]), subsGain:p(r[5]), subsLost:p(r[6]),
+      subsNet:p(r[7]), likes:p(r[8]), comments:p(r[9]), shares:p(r[10]),
+    })).filter(r=>r.date);
+    st.style.display='none'; wr.style.display='';
+    drawTrend(); drawSubs();
+  } catch(e) { st.innerHTML=`<span class="err-txt">${e.message}</span>`; }
+}
+
+const TMETRICS = {
+  '1':{key:'views',   label:'Просмотры',       color:'#e63946'},
+  '2':{key:'mins',    label:'Минуты просмотра', color:'#457b9d'},
+  '5':{key:'subsGain',label:'Новые подписчики', color:'#2dc653'},
+  '8':{key:'likes',   label:'Лайки',            color:'#f4a261'},
+  '9':{key:'comments',label:'Комментарии',      color:'#a8dadc'},
+};
+
+function setPeriod(days, el) {
+  period = days;
+  document.querySelectorAll('.pill').forEach(p=>p.classList.remove('on'));
+  el.classList.add('on');
+  drawTrend(); drawSubs();
+}
+
+function drawTrend() {
+  if (!trendRows.length) return;
+  const m = TMETRICS[document.getElementById('tMetric').value];
+  const sl = period < 9999 ? trendRows.slice(-period) : trendRows;
+  document.getElementById('tLegend').innerHTML = `<span><span class="ldot" style="background:${m.color}"></span>${m.label}</span>`;
+  killChart('t');
+  const ctx = document.getElementById('tChart').getContext('2d');
+  charts['t'] = new Chart(ctx, {
+    type:'line',
+    data:{ labels:sl.map(r=>r.date), datasets:[{
+      label:m.label, data:sl.map(r=>r[m.key]),
+      borderColor:m.color, backgroundColor:m.color+'18',
+      fill:true, tension:0.3, borderWidth:1.5,
+      pointRadius: sl.length>60?0:3, pointHoverRadius:5,
+      pointBackgroundColor:m.color,
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{
+        backgroundColor:'#18181f', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+        titleColor:'#f0f0f5', bodyColor:'#6b6b7a', titleFont:{family:'JetBrains Mono',size:11},
+        bodyFont:{family:'JetBrains Mono',size:11},
+        callbacks:{label:c=>`${m.label}: ${fmt(c.raw)}`}
+      }},
+      scales:{
+        x:{ticks:{font:{family:'JetBrains Mono',size:10},color:'#6b6b7a',maxTicksLimit:10,maxRotation:0}, grid:{color:'rgba(255,255,255,0.04)'}, border:{display:false}},
+        y:{ticks:{font:{family:'JetBrains Mono',size:10},color:'#6b6b7a',callback:v=>fmt(v)}, grid:{color:'rgba(255,255,255,0.04)'}, border:{display:false}}
+      }
+    }
+  });
+}
+
+function drawSubs() {
+  if (!trendRows.length) return;
+  const sl = period < 9999 ? trendRows.slice(-period) : trendRows;
+  killChart('sub');
+  charts['sub'] = new Chart(document.getElementById('subChart').getContext('2d'), {
+    type:'bar',
+    data:{ labels:sl.map(r=>r.date), datasets:[
+      {label:'Новые',   data:sl.map(r=>r.subsGain),  backgroundColor:'#2dc65388', borderColor:'#2dc653', borderWidth:1, borderRadius:2},
+      {label:'Отписки', data:sl.map(r=>-r.subsLost), backgroundColor:'#e6394688', borderColor:'#e63946', borderWidth:1, borderRadius:2},
+    ]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{
+        backgroundColor:'#18181f', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+        titleColor:'#f0f0f5', bodyColor:'#6b6b7a',
+        titleFont:{family:'JetBrains Mono',size:11}, bodyFont:{family:'JetBrains Mono',size:11},
+        callbacks:{label:c=>`${c.dataset.label}: ${Math.abs(c.raw)}`}
+      }},
+      scales:{
+        x:{stacked:true, ticks:{font:{family:'JetBrains Mono',size:10},color:'#6b6b7a',maxTicksLimit:10,maxRotation:0}, grid:{display:false}, border:{display:false}},
+        y:{stacked:true, ticks:{font:{family:'JetBrains Mono',size:10},color:'#6b6b7a',callback:v=>fmt(Math.abs(v))}, grid:{color:'rgba(255,255,255,0.04)'}, border:{display:false}}
+      }
+    }
+  });
+}
+
+async function loadVideos() {
+  const st=document.getElementById('vState'), wr=document.getElementById('vWrap');
+  st.style.display=''; wr.style.display='none';
+  try {
+    const rows = await sheetData('🔀 Сравнение видео');
+    if (!rows || rows.length < 2) { st.innerHTML='<span class="err-txt">Лист «🔀 Сравнение видео» пуст.</span>'; return; }
+    videoRows = rows.slice(1).map(r => ({
+      title:r[0]||'', date:r[1]||'', dur:r[2]||'',
+      views:p(r[3]), likes:p(r[4]), comments:p(r[5]), shares:p(r[6]),
+      subs:p(r[7]), minutes:p(r[8]), retention:p(r[9]), avgDur:p(r[10]),
+      likesper1k:p(r[11]), comper1k:p(r[12]), url:r[13]||'',
+    })).filter(r=>r.title);
+    st.style.display='none'; wr.style.display='';
+    drawTable(); drawTop(); drawScatter();
+  } catch(e) { st.innerHTML=`<span class="err-txt">${e.message}</span>`; }
+}
+
+function sortBy(key) { document.getElementById('vSort').value=key; drawTable(); }
+
+function drawTable() {
+  if (!videoRows.length) return;
+  const key = document.getElementById('vSort').value;
+  const sorted = [...videoRows].sort((a,b)=>b[key]-a[key]);
+  const mV=Math.max(...sorted.map(r=>r.views))||1;
+  const mR=Math.max(...sorted.map(r=>r.retention))||1;
+  const mL=Math.max(...sorted.map(r=>r.likes))||1;
+  document.getElementById('vBody').innerHTML = sorted.map(v => {
+    const lnk = v.url ? `<a href="${v.url}" target="_blank">${v.title}</a>` : v.title;
+    return `<tr>
+      <td><div class="vtitle">${lnk}</div><div class="vdur">${v.dur}</div></td>
+      <td class="num" style="color:#6b6b7a;font-size:11px">${v.date}</td>
+      <td class="num">${fmt(v.views)}<div class="minibar"><div class="mbfill" style="width:${Math.round(v.views/mV*100)}%;background:#e63946"></div></div></td>
+      <td class="num">${fmtF(v.retention)}%<div class="minibar"><div class="mbfill" style="width:${Math.round(v.retention/mR*100)}%;background:#2dc653"></div></div></td>
+      <td class="num">${fmt(v.likes)}<div class="minibar"><div class="mbfill" style="width:${Math.round(v.likes/mL*100)}%;background:#f4a261"></div></div></td>
+      <td class="num">${fmt(v.comments)}</td>
+      <td class="num">${fmt(v.minutes)}</td>
+      <td class="num">${fmtF(v.likesper1k)}</td>
+    </tr>`;
+  }).join('');
+}
+
+const TOP_CFG = {
+  views:    {label:'Просмотры',  color:'#e63946'},
+  minutes:  {label:'Минуты',     color:'#457b9d'},
+  retention:{label:'Удержание %',color:'#2dc653'},
+  likes:    {label:'Лайки',      color:'#f4a261'},
+};
+
+function drawTop() {
+  if (!videoRows.length) return;
+  const mk=document.getElementById('topMetric').value, cfg=TOP_CFG[mk];
+  const top=[...videoRows].sort((a,b)=>b[mk]-a[mk]).slice(0,10);
+  killChart('top');
+  charts['top'] = new Chart(document.getElementById('topChart').getContext('2d'), {
+    type:'bar',
+    data:{ labels:top.map(v=>v.title.length>26?v.title.slice(0,24)+'…':v.title),
+      datasets:[{label:cfg.label, data:top.map(v=>v[mk]),
+        backgroundColor:cfg.color+'cc', borderColor:cfg.color, borderWidth:1, borderRadius:4}]},
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{
+        backgroundColor:'#18181f', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+        titleColor:'#f0f0f5', bodyColor:'#6b6b7a',
+        titleFont:{family:'JetBrains Mono',size:10}, bodyFont:{family:'JetBrains Mono',size:11},
+        callbacks:{label:c=>`${cfg.label}: ${fmt(c.raw)}`}
+      }},
+      scales:{
+        x:{ticks:{font:{family:'JetBrains Mono',size:10},color:'#6b6b7a',callback:v=>fmt(v)}, grid:{color:'rgba(255,255,255,0.04)'}, border:{display:false}},
+        y:{ticks:{font:{family:'JetBrains Mono',size:10},color:'#f0f0f5',crossAlign:'far'}, grid:{display:false}, border:{display:false}}
+      }
+    }
+  });
+}
+
+function drawScatter() {
+  if (!videoRows.length) return;
+  const maxV=Math.max(...videoRows.map(v=>v.views))||1;
+  const data=videoRows.map(v=>({
+    x:v.views, y:parseFloat(fmtF(v.retention)),
+    r:Math.max(5, Math.round(v.views/maxV*22)), label:v.title,
+  }));
+  const maxY=Math.max(...data.map(d=>d.y)), maxX=Math.max(...data.map(d=>d.x));
+  killChart('scat');
+  charts['scat'] = new Chart(document.getElementById('scatChart').getContext('2d'), {
+    type:'bubble',
+    data:{datasets:[{label:'Видео', data,
+      backgroundColor:'#457b9d44', borderColor:'#457b9d', borderWidth:1}]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{
+        backgroundColor:'#18181f', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+        titleColor:'#f0f0f5', bodyColor:'#6b6b7a',
+        titleFont:{family:'JetBrains Mono',size:10}, bodyFont:{family:'JetBrains Mono',size:11},
+        callbacks:{label:c=>`${c.raw.label.slice(0,28)}: ${fmt(c.raw.x)} просм, ${c.raw.y.toFixed(1)}% удерж`}
+      }},
+      scales:{
+        x:{title:{display:true,text:'Просмотры',font:{family:'JetBrains Mono',size:10},color:'#6b6b7a'},
+          ticks:{font:{family:'JetBrains Mono',size:10},color:'#6b6b7a',callback:v=>fmt(v)},
+          grid:{color:'rgba(255,255,255,0.04)'}, border:{display:false}, min:0, max:maxX*1.15},
+        y:{title:{display:true,text:'Удержание %',font:{family:'JetBrains Mono',size:10},color:'#6b6b7a'},
+          ticks:{font:{family:'JetBrains Mono',size:10},color:'#6b6b7a'},
+          grid:{color:'rgba(255,255,255,0.04)'}, border:{display:false}, min:0, max:maxY*1.2}
+      },
+      layout:{padding:12}
+    }
+  });
+}
+
+loadAll();
+</script>
+</body>
+</html>
